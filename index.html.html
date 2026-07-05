@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI顔診断bot</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            text-align: center;
+            padding: 20px;
+            margin: 0;
+        }
+        .container {
+            max-width: 600px;
+            margin: 40px auto;
+            background: rgba(255,255,255,0.1);
+            padding: 30px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+        }
+        h1 { margin: 0 0 20px; }
+        input[type="file"] {
+            margin: 20px 0;
+            padding: 10px;
+        }
+        #result {
+            margin-top: 30px;
+            text-align: left;
+            background: rgba(0,0,0,0.3);
+            padding: 20px;
+            border-radius: 15px;
+            white-space: pre-wrap;
+        }
+        img {
+            max-width: 100%;
+            border-radius: 15px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔥 AI顔診断bot 🔥</h1>
+        <p>顔写真をアップロードするか、カメラで撮影してね！（自撮り推奨）</p>
+        
+        <!-- アップロード -->
+        <input type="file" id="imageInput" accept="image/*">
+        <br><br>
+        
+        <!-- カメラ撮影 -->
+        <button id="startCameraBtn" style="padding: 12px 24px; font-size: 16px; background: #ff6b6b; border: none; border-radius: 50px; color: white; cursor: pointer;">📸 カメラで撮影する</button>
+        
+        <div id="cameraContainer" style="display: none; margin: 20px 0;">
+            <video id="video" width="100%" height="auto" autoplay playsinline style="border-radius: 15px; max-width: 100%;"></video>
+            <br><br>
+            <button id="captureBtn" style="padding: 12px 24px; font-size: 16px; background: #4ecdc4; border: none; border-radius: 50px; color: white; cursor: pointer; margin-right: 10px;">📷 写真を撮る</button>
+            <button id="stopCameraBtn" style="padding: 12px 24px; font-size: 16px; background: #95a5a6; border: none; border-radius: 50px; color: white; cursor: pointer;">停止</button>
+        </div>
+        
+        <img id="preview" style="display:none; border-radius: 15px; max-width: 100%; margin: 20px 0;">
+        
+        <div id="result"></div>
+    </div>
+
+    <script>
+        const input = document.getElementById('imageInput');
+        const preview = document.getElementById('preview');
+        const resultDiv = document.getElementById('result');
+
+        // カメラ関連要素
+        const startCameraBtn = document.getElementById('startCameraBtn');
+        const cameraContainer = document.getElementById('cameraContainer');
+        const video = document.getElementById('video');
+        const captureBtn = document.getElementById('captureBtn');
+        const stopCameraBtn = document.getElementById('stopCameraBtn');
+        let stream = null;
+
+        const traits = {
+            shapes: ["卵型", "丸型", "四角型", "ハート型", "長方型"],
+            personalities: ["明るく社交的", "内向的で繊細", "リーダー気質", "芸術家肌", "現実的で堅実"],
+            loves: ["情熱的", "穏やかで優しい", "一途", "遊び心満載", "運命の人を待つタイプ"],
+            jobs: ["クリエイティブ", "ビジネス", "教育・福祉", "技術・IT", "芸能・エンタメ"],
+            colors: ["赤", "青", "ピンク", "緑", "金", "紫"]
+        };
+
+        // ファイルアップロード
+        input.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                stopCamera(); // カメラが動いていたら停止
+                preview.src = event.target.result;
+                preview.style.display = 'block';
+
+                // 簡易診断
+                setTimeout(() => {
+                    const diagnosis = generateDiagnosis();
+                    resultDiv.innerHTML = diagnosis;
+                }, 800);
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // カメラ開始
+        startCameraBtn.addEventListener('click', async function() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: "user" } // フロントカメラ優先
+                });
+                video.srcObject = stream;
+                cameraContainer.style.display = 'block';
+                startCameraBtn.style.display = 'none';
+                preview.style.display = 'none';
+                resultDiv.innerHTML = '';
+            } catch (err) {
+                alert('カメラにアクセスできませんでした。ブラウザの権限を確認してください。');
+                console.error(err);
+            }
+        });
+
+        // 写真撮影
+        captureBtn.addEventListener('click', function() {
+            if (!stream) return;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+            
+            stopCamera();
+            
+            preview.src = dataUrl;
+            preview.style.display = 'block';
+            
+            // 診断実行
+            setTimeout(() => {
+                const diagnosis = generateDiagnosis();
+                resultDiv.innerHTML = diagnosis;
+            }, 600);
+        });
+
+        // カメラ停止
+        stopCameraBtn.addEventListener('click', stopCamera);
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+            cameraContainer.style.display = 'none';
+            startCameraBtn.style.display = 'inline-block';
+            video.srcObject = null;
+        }
+
+        function generateDiagnosis() {
+            const shape = traits.shapes[Math.floor(Math.random() * traits.shapes.length)];
+            const personality = traits.personalities[Math.floor(Math.random() * traits.personalities.length)];
+            const love = traits.loves[Math.floor(Math.random() * traits.loves.length)];
+            const job = traits.jobs[Math.floor(Math.random() * traits.jobs.length)];
+            const color = traits.colors[Math.floor(Math.random() * traits.colors.length)];
+
+            return `
+                <h2>🎉 診断結果 🎉</h2>
+                <p><strong>顔型:</strong> ${shape}</p>
+                <p><strong>性格:</strong> ${personality}</p>
+                <p><strong>恋愛運:</strong> ${love}</p>
+                <p><strong>適職:</strong> ${job}系</p>
+                <p><strong>ラッキーカラー:</strong> ${color}</p>
+                
+                <h3>総合評価</h3>
+                <p>あなたは${shape}の印象的な顔立ちをした<strong>${personality}</strong>な人！<br>
+                恋愛では${love}で、${job}の分野で輝きます✨<br>
+                今日は${color}を身につけて運気を上げよう！</p>
+                
+                <small>※ 画像は診断には使わず、楽しく遊ぶためのアプリです</small>
+            `;
+        }
+    </script>
+</body>
+</html>
